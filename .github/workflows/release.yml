@@ -1,0 +1,51 @@
+name: Release PrintPost
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run tests
+        run: pytest tests/ -v
+
+      - name: Build PrintPost (--onedir)
+        run: |
+          python -m PyInstaller --noconfirm --clean --onedir --noconsole --name PrintPost `
+            --collect-all pypdfium2 --collect-all pypdfium2_raw `
+            --hidden-import win32timezone `
+            run.py
+
+      - name: Create portable ZIP
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "dist\PrintPost\*" -DestinationPath "dist\PrintPost-portable.zip" -Force
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" dist\PrintPost-portable.zip `
+            --title "PrintPost ${{ github.ref_name }}" `
+            --generate-notes
